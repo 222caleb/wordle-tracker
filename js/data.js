@@ -16,7 +16,13 @@ async function fetchScores() {
     if (data.length < PAGE) break;
     from += PAGE;
   }
-  allScores = all;
+  // Deduplicate: for same player+puzzleNum keep the most recently inserted entry (highest id)
+  const latestByKey = {};
+  all.forEach(e => {
+    const key = `${e.player}-${e.puzzleNum}`;
+    if (!latestByKey[key] || e.id > latestByKey[key].id) latestByKey[key] = e;
+  });
+  allScores = Object.values(latestByKey);
   renderAll();
   if (!_celebrationChecked) { _celebrationChecked = true; checkCelebration(); }
 }
