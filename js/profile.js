@@ -164,15 +164,19 @@ function renderProfileContent(player) {
   const currTotal = currS.length ? currS.reduce((a,b)=>a+b,0) : null;
   const currAvg = currS.length ? currTotal/currS.length : null;
 
+  const viewSeason = getSeason(currentSeasonId);
+  const sKeys = seasonMonthKeys(viewSeason);
+
   let bestM = null, bestA = Infinity, worstM = null, worstA = -Infinity;
-  for (let m = 0; m <= 11; m++) {
-    const me = all.filter(e => e.month === m && e.year === now.getFullYear());
-    if (!me.length) continue;
+  sKeys.forEach(key => {
+    const { year, month } = keyToYM(key);
+    const me = all.filter(e => e.month === month && e.year === year);
+    if (!me.length) return;
     const ms = me.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));
     const ma = ms.reduce((a,b)=>a+b,0)/ms.length;
-    if (ma < bestA) { bestA = ma; bestM = m; }
-    if (ma > worstA) { worstA = ma; worstM = m; }
-  }
+    if (ma < bestA) { bestA = ma; bestM = month; }
+    if (ma > worstA) { worstA = ma; worstM = month; }
+  });
 
   const rankStats = PLAYERS.map(p => {
     const pe = data.filter(e => e.player === p && e.month === now.getMonth() && e.year === now.getFullYear());
@@ -187,12 +191,12 @@ function renderProfileContent(player) {
   all.forEach(e => { const k = e.score === 'X' ? 'X' : String(e.score); dist[k]++; });
   const maxDist = Math.max(...Object.values(dist), 1);
 
-  const trend = [];
-  for (let m = 0; m <= now.getMonth(); m++) {
-    const me = all.filter(e => e.month === m && e.year === now.getFullYear());
+  const trend = sKeys.filter(k => k <= todayKey()).map(key => {
+    const { year, month } = keyToYM(key);
+    const me = all.filter(e => e.month === month && e.year === year);
     const ms = me.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));
-    trend.push({ m, avg: ms.length ? ms.reduce((a,b)=>a+b,0)/ms.length : null });
-  }
+    return { m: month, avg: ms.length ? ms.reduce((a,b)=>a+b,0)/ms.length : null };
+  });
 
   document.getElementById('profile-avatar-img').src = getAvatarUrl(player);
   const nameEl = document.getElementById('profile-name');
@@ -328,35 +332,19 @@ async function saveAvatar(btn) {
 }
 
 // --- Hall of Fame ---
-function _monthStats(data, m, year) {
-  const md = data.filter(e => e.month === m && e.year === year);
-  if (!md.length) return null;
-  return PLAYERS.map(p => {
-    const pe = md.filter(e => e.player === p);
-    const scores = pe.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));
-    const total = scores.length ? scores.reduce((a,b)=>a+b,0) : null;
-    const avg   = scores.length ? scores.reduce((a,b)=>a+b,0)/scores.length : null;
-    return { player: p, total, avg, count: scores.length };
-  }).filter(s => s.total !== null).sort((a,b) => a.total !== b.total ? a.total-b.total : a.avg-b.avg);
-}
-
 function renderHallOfFame() {
-  const data = loadData();
-  const now = new Date();
   const container = document.getElementById('hof-list');
-  const entries = [];
-
-  for (let m = 0; m < now.getMonth(); m++) {
-    const stats = _monthStats(data, m, now.getFullYear());
-    if (stats && stats.length >= 1) entries.push({ m, stats });
-  }
+  // Every completed month across every season, oldest first.
+  const entries = SEASONS.flatMap(s =>
+    seasonMonthResults(s).map(r => ({ m: r.month, y: r.year, stats: r.stats, season: s }))
+  );
 
   if (!entries.length) {
     container.innerHTML = '<div class="hof-empty">No completed months yet — check back next month.</div>';
     return;
   }
 
-  container.innerHTML = [...entries].reverse().map(({ m, stats }) => {
+  container.innerHTML = [...entries].reverse().map(({ m, y, stats, season }) => {
     const winner = stats[0];
     const runnerUp = stats[1] || null;
     const wc = PLAYER_COLORS[winner.player] || '#f5c518';
@@ -371,7 +359,10 @@ function renderHallOfFame() {
       </div>` : '';
 
     return `<div class="hof-card">
-      <div class="hof-month-label">${FULL_MONTHS[m].toUpperCase()} ${now.getFullYear()}</div>
+      <div class="hof-month-label">
+        ${FULL_MONTHS[m].toUpperCase()} ${y}
+        <span class="hof-season-tag">${season.name}</span>
+      </div>
       <div class="hof-podium">
         <div class="hof-podium-winner">
           <div class="hof-trophy">🏆</div>
@@ -387,32 +378,30 @@ function renderHallOfFame() {
 
 // --- Wall of Shame ---
 function renderWallOfShame() {
-  const data = loadData();
-  const now = new Date();
   const container = document.getElementById('wos-list');
   const entries = [];
 
-  for (let m = 0; m < now.getMonth(); m++) {
-    const stats = _monthStats(data, m, now.getFullYear());
-    if (!stats || stats.length < 1) continue;
-    // last place = highest total (worst score). check if 4th ties with 5th
-    const last = stats[stats.length - 1];
-    const secondLast = stats.length >= 2 ? stats[stats.length - 2] : null;
-    const losers = (secondLast && secondLast.total === last.total)
-      ? [secondLast, last]
-      : [last];
-    entries.push({ m, losers });
-  }
+  SEASONS.forEach(s => {
+    seasonMonthResults(s).forEach(({ month, year, stats }) => {
+      // last place = highest total (worst score). check if 4th ties with 5th
+      const last = stats[stats.length - 1];
+      const secondLast = stats.length >= 2 ? stats[stats.length - 2] : null;
+      const losers = (secondLast && secondLast.total === last.total)
+        ? [secondLast, last]
+        : [last];
+      entries.push({ m: month, y: year, losers, season: s });
+    });
+  });
 
   if (!entries.length) {
     container.innerHTML = '<div class="wos-empty">No completed months yet — check back next month.</div>';
     return;
   }
 
-  container.innerHTML = [...entries].reverse().map(({ m, losers }) => {
+  container.innerHTML = [...entries].reverse().map(({ m, y, losers, season }) => {
     const losersHTML = losers.map(s => {
       const c = PLAYER_COLORS[s.player] || '#e74c3c';
-      const avId = `wos-av-${s.player}-${m}`;
+      const avId = `wos-av-${s.player}-${y}-${m}`;
       return `<div class="wos-loser">
         <div class="wos-skull">💀</div>
         <div id="${avId}" class="wos-avatar-wrap">
@@ -429,7 +418,10 @@ function renderWallOfShame() {
     }).join('');
 
     return `<div class="wos-card">
-      <div class="wos-month-label">${FULL_MONTHS[m].toUpperCase()} ${now.getFullYear()}</div>
+      <div class="wos-month-label">
+        ${FULL_MONTHS[m].toUpperCase()} ${y}
+        <span class="hof-season-tag">${season.name}</span>
+      </div>
       <div class="wos-losers">${losersHTML}</div>
     </div>`;
   }).join('');

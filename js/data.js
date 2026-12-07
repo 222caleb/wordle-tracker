@@ -23,6 +23,7 @@ async function fetchScores() {
     if (!latestByKey[key] || e.id > latestByKey[key].id) latestByKey[key] = e;
   });
   allScores = Object.values(latestByKey);
+  if (typeof clearPointsCache === 'function') clearPointsCache();
   renderAll();
   if (!_celebrationChecked) { _celebrationChecked = true; checkCelebration(); }
 }

@@ -6,8 +6,69 @@ window.supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let allScores = [];
 let scoresChannel = null;
 let isAdmin = false;
-let currentMonth = new Date().getMonth();
 let historyFilter = 'ALL';
+
+// ---------------------------------------------------------------------------
+// SEASONS
+// A season is an inclusive range of calendar months that may cross a new year.
+// Months are compared as absolute keys (year*12 + month) so Dec→Jan is just +1.
+// ---------------------------------------------------------------------------
+const SEASONS = [
+  { id: 1, name: 'SEASON 1', start: { year: 2026, month: 3  }, end: { year: 2026, month: 10 } }, // Apr–Nov 2026
+  { id: 2, name: 'SEASON 2', start: { year: 2026, month: 11 }, end: { year: 2027, month: 4  } }, // Dec 2026–May 2027
+];
+
+function monthKey(year, month) { return year * 12 + month; }
+function keyToYM(key) { return { year: Math.floor(key / 12), month: key % 12 }; }
+function todayKey() { const n = new Date(); return monthKey(n.getFullYear(), n.getMonth()); }
+
+function seasonStartKey(s) { return monthKey(s.start.year, s.start.month); }
+function seasonEndKey(s)   { return monthKey(s.end.year,   s.end.month);   }
+
+// Every month in a season, oldest first.
+function seasonMonthKeys(s) {
+  const out = [];
+  for (let k = seasonStartKey(s); k <= seasonEndKey(s); k++) out.push(k);
+  return out;
+}
+
+// A month only counts toward season points once it is fully in the past.
+// This is what lets the FINAL month of a season award its point.
+function isMonthComplete(key) { return key < todayKey(); }
+
+function seasonForKey(key) {
+  return SEASONS.find(s => key >= seasonStartKey(s) && key <= seasonEndKey(s)) || null;
+}
+
+function activeSeason() {
+  return seasonForKey(todayKey()) || SEASONS[SEASONS.length - 1];
+}
+
+function getSeason(id) { return SEASONS.find(s => s.id === id) || activeSeason(); }
+
+function seasonLabel(s) {
+  const a = MONTHS[s.start.month], b = MONTHS[s.end.month];
+  return s.start.year === s.end.year
+    ? `${a}–${b} ${s.start.year}`
+    : `${a} ${s.start.year}–${b} ${s.end.year}`;
+}
+
+// Scores belonging to a season.
+function seasonScores(s, data) {
+  const lo = seasonStartKey(s), hi = seasonEndKey(s);
+  return data.filter(e => {
+    const k = monthKey(e.year, e.month);
+    return k >= lo && k <= hi;
+  });
+}
+
+// --- View state -------------------------------------------------------------
+let currentSeasonId = activeSeason().id;
+// Which month the leaderboard is showing, as an absolute key.
+let currentMonthKey = (() => {
+  const s = activeSeason();
+  return Math.min(Math.max(todayKey(), seasonStartKey(s)), seasonEndKey(s));
+})();
 
 const PLAYERS = ['Jeff','Tristan','Nana','Daniel','Caleb'];
 

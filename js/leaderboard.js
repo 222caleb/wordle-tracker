@@ -15,36 +15,60 @@ function showBadgeInfo(event, score, count) {
   showToast(`${b.desc(count)}`);
 }
 
-// --- Monthly points ---
-function computeMonthlyPoints(upToMonth) {
+// --- Stats for a single calendar month (by absolute month key) ---
+function statsForMonthKey(key, data) {
+  const { year, month } = keyToYM(key);
+  const md = (data || loadData()).filter(e => e.month === month && e.year === year);
+  if (!md.length) return [];
+  return PLAYERS.map(p => {
+    const entries = md.filter(e => e.player === p);
+    const scores = entries.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));
+    const total = scores.length ? scores.reduce((a,b)=>a+b,0) : null;
+    const avg   = scores.length ? total / scores.length : null;
+    return { player: p, total, avg, count: entries.length };
+  }).filter(s => s.total !== null)
+    .sort((a,b) => a.total !== b.total ? a.total - b.total : a.avg - b.avg);
+}
+
+// --- Season points (memoized — this was running 6x per render) ---
+let _ptsCache = {};
+function clearPointsCache() { _ptsCache = {}; }
+
+function computeSeasonPoints(season) {
+  const s = season || getSeason(currentSeasonId);
+  if (_ptsCache[s.id]) return _ptsCache[s.id];
+
   const data = loadData();
-  const now = new Date();
-  const limit = upToMonth !== undefined ? upToMonth : now.getMonth();
   const pts = {};
   PLAYERS.forEach(p => pts[p] = 0);
 
-  for (let m = 0; m < limit; m++) {
-    const monthData = data.filter(e => e.month === m && e.year === now.getFullYear());
-    if (!monthData.length) continue;
-    const stats = PLAYERS.map(p => {
-      const entries = monthData.filter(e => e.player === p);
-      const scores = entries.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));
-      const total = scores.length ? scores.reduce((a,b)=>a+b,0) : null;
-      const avg = scores.length ? scores.reduce((a,b)=>a+b,0)/scores.length : null;
-      return { player: p, total, avg, count: entries.length };
-    }).filter(s => s.total !== null);
-    if (!stats.length) continue;
-    stats.sort((a,b) => a.total !== b.total ? a.total - b.total : a.avg - b.avg);
+  // Only completed months award points. The final month of a season now
+  // counts as soon as that month is over, instead of never.
+  seasonMonthKeys(s).forEach(key => {
+    if (!isMonthComplete(key)) return;
+    const stats = statsForMonthKey(key, data);
+    if (!stats.length) return;
     pts[stats[0].player]++;
-  }
+  });
+
+  _ptsCache[s.id] = pts;
   return pts;
 }
 
-function getMonthPoints(player, upToMonth) { return computeMonthlyPoints(upToMonth)[player] || 0; }
+function getSeasonPoints(player, season) { return computeSeasonPoints(season)[player] || 0; }
 
-function hasSeasonPoints(upToMonth) {
-  const limit = upToMonth !== undefined ? upToMonth : new Date().getMonth();
-  return limit > 0 && Object.values(computeMonthlyPoints(upToMonth)).some(v => v > 0);
+function hasSeasonPoints(season) {
+  return Object.values(computeSeasonPoints(season)).some(v => v > 0);
+}
+
+// Month-by-month winners for a season (used by Hall of Fame + Wrapped).
+function seasonMonthResults(season) {
+  const s = season || getSeason(currentSeasonId);
+  const data = loadData();
+  return seasonMonthKeys(s)
+    .filter(key => isMonthComplete(key))
+    .map(key => ({ key, ...keyToYM(key), stats: statsForMonthKey(key, data) }))
+    .filter(r => r.stats.length > 0);
 }
 
 // --- Sparkline ---
@@ -116,13 +140,24 @@ function toggleDist(card) {
 
 function renderLeaderboard(shouldAnimate = false) {
   const data = loadData();
-  const monthData = data.filter(e => e.month === currentMonth && e.year === new Date().getFullYear());
+  const season = getSeason(currentSeasonId);
+  const { year: viewYear, month: viewMonth } = keyToYM(currentMonthKey);
+  const monthData = data.filter(e => e.month === viewMonth && e.year === viewYear);
 
   const monthLabelEl = document.getElementById('month-label');
-  monthLabelEl.textContent = FULL_MONTHS[currentMonth].toUpperCase();
-  monthLabelEl.classList.toggle('current-month', currentMonth === new Date().getMonth());
+  const showYear = season.start.year !== season.end.year;
+  monthLabelEl.textContent = showYear
+    ? `${FULL_MONTHS[viewMonth].toUpperCase()} ${viewYear}`
+    : FULL_MONTHS[viewMonth].toUpperCase();
+  monthLabelEl.classList.toggle('current-month', currentMonthKey === todayKey());
 
-  const showSeasonPts = hasSeasonPoints(currentMonth);
+  // Disable arrows at the season's edges.
+  const prevBtn = document.getElementById('month-prev');
+  const nextBtn = document.getElementById('month-next');
+  if (prevBtn) prevBtn.disabled = currentMonthKey <= seasonStartKey(season);
+  if (nextBtn) nextBtn.disabled = currentMonthKey >= seasonEndKey(season);
+
+  const showSeasonPts = hasSeasonPoints(season);
 
   const stats = PLAYERS.map(p => {
     const entries = monthData.filter(e => e.player === p);
@@ -173,7 +208,7 @@ function renderLeaderboard(shouldAnimate = false) {
     const avgClass = 'stat-val';
     const barWidth = s.count ? Math.round((s.count / maxCount) * 100) : 0;
     const sparklineHTML = buildSparkline(s.allEntries);
-    const seasonPts = getMonthPoints(s.player, currentMonth);
+    const seasonPts = getSeasonPoints(s.player, season);
 
     const seasonPtsCol = showSeasonPts ? `
       <div class="stat-col">
@@ -242,7 +277,7 @@ function renderLeaderboard(shouldAnimate = false) {
         </div>
       </div>
       <div class="dist-panel">
-        <div class="dist-title">Score Distribution — ${FULL_MONTHS[currentMonth]}</div>
+        <div class="dist-title">Score Distribution — ${FULL_MONTHS[viewMonth]} ${viewYear}</div>
         ${distBars}
       </div>
     `;
@@ -261,16 +296,20 @@ function renderLeaderboard(shouldAnimate = false) {
 }
 
 // --- Season section ---
+function isSeasonComplete(s) { return isMonthComplete(seasonEndKey(s)); }
+
 function renderPrizeSection() {
-  const pts = computeMonthlyPoints(currentMonth);
+  const season = getSeason(currentSeasonId);
+  const pts = computeSeasonPoints(season);
   const maxPts = Math.max(...Object.values(pts));
   const isAnyPts = maxPts > 0;
+  const complete = isSeasonComplete(season);
 
   const sorted = [...PLAYERS].sort((a, b) => pts[b] - pts[a]);
 
   const chipsHTML = sorted.map(p => {
     const isLeading = isAnyPts && pts[p] === maxPts;
-    const crown = isLeading ? '<span class="season-chip-crown">👑</span>' : '';
+    const crown = isLeading ? `<span class="season-chip-crown">${complete ? '🏆' : '👑'}</span>` : '';
     return `<div class="season-chip${isLeading ? ' leading' : ''}">
       ${avatarImgHTML(p, 'player-avatar player-avatar-sm')}
       <div class="season-chip-info">
@@ -281,17 +320,67 @@ function renderPrizeSection() {
     </div>`;
   }).join('');
 
+  // Season switcher — newest first
+  const tabsHTML = [...SEASONS].reverse().map(s => {
+    const active = s.id === currentSeasonId;
+    const live = !isSeasonComplete(s) && s.id === activeSeason().id;
+    return `<button class="season-tab${active ? ' active' : ''}" onclick="switchSeason(${s.id})">
+      ${s.name}${live ? '<span class="season-live-dot"></span>' : ''}
+    </button>`;
+  }).join('');
+
+  const champ = complete && isAnyPts ? sorted[0] : null;
+  const champsTied = champ ? sorted.filter(p => pts[p] === maxPts) : [];
+
+  const statusHTML = complete
+    ? `<div class="season-final">
+         <div class="season-final-label">FINAL · ${seasonLabel(season).toUpperCase()}</div>
+         <div class="season-final-champ">
+           ${champsTied.length > 1
+             ? `🏆 ${champsTied.map(p => p.toUpperCase()).join(' & ')} SHARE IT`
+             : `🏆 ${champ ? champ.toUpperCase() : '—'} WINS THE SEASON`}
+         </div>
+         <button class="wrapped-cta" onclick="openWrapped(${season.id})">
+           ✨ VIEW ${season.name} WRAPPED →
+         </button>
+       </div>`
+    : `<div class="season-progress">
+         <span class="season-range">${seasonLabel(season).toUpperCase()}</span>
+         <span class="season-months-left">${monthsRemaining(season)}</span>
+       </div>`;
+
   document.getElementById('season-section').innerHTML = `
+    <div class="season-tabs">${tabsHTML}</div>
     <div class="season-header">
       <div class="season-label">SEASON STANDINGS</div>
       <div class="season-prize-badge">💰 $100 GRAND PRIZE</div>
     </div>
     <div class="season-chips">${chipsHTML}</div>
+    ${statusHTML}
   `;
 }
 
+function monthsRemaining(season) {
+  const left = seasonMonthKeys(season).filter(k => !isMonthComplete(k)).length;
+  if (left === 0) return 'season over';
+  if (left === 1) return 'final month';
+  return `${left} months to play`;
+}
+
+function switchSeason(id) {
+  currentSeasonId = id;
+  const s = getSeason(id);
+  // Land on the current month if we're in this season, else its last month.
+  currentMonthKey = (todayKey() >= seasonStartKey(s) && todayKey() <= seasonEndKey(s))
+    ? todayKey()
+    : seasonEndKey(s);
+  renderLeaderboard(true);
+  renderPrizeSection();
+}
+
 function changeMonth(dir) {
-  currentMonth = Math.max(0, Math.min(11, currentMonth + dir));
+  const s = getSeason(currentSeasonId);
+  currentMonthKey = Math.max(seasonStartKey(s), Math.min(seasonEndKey(s), currentMonthKey + dir));
   renderLeaderboard(true);
   renderPrizeSection();
 }
