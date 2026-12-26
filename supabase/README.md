@@ -83,3 +83,73 @@ and retires the ghost — so they inherit their history instead of starting empt
 The anon key in `js/config.js` can currently INSERT scores as any player into the
 legacy `scores` table. That is why `verify_rls.py` exists: every new table must
 refuse that same key. Do not point the app at the new tables until it passes.
+
+---
+
+## 0005_auth.sql — accounts and claiming
+
+Run it the same way as the others. It adds three things and fixes one.
+
+**A trigger so sign-up works at all.** `current_profile_id()` reads
+`profiles.auth_id`, but nothing was creating a profile when someone signed up.
+Both `redeem_invite` and `claim_ghost` would have raised `not signed in` for a
+user who was plainly signed in. `on_auth_user_created` fixes that, and the file
+backfills profiles for anyone who registered earlier.
+
+**`claimable_members(code)` and `invite_league_name(code)`** so the invite
+screen can ask "which one of these is you?" before the caller belongs to
+anything. Both are `SECURITY DEFINER` and return display names only — no
+`auth_id`, no email. Holding a valid code is the authorization to see the
+roster, which is the whole point of an invite.
+
+**`claim_ghost` rewritten.** The 0002 version moved the ghost's entries onto
+the new account and deleted the ghost. That had four problems:
+
+1. `avatar_config` and `handle` live on the ghost row, so claiming your account
+   deleted your avatar.
+2. Deleting the ghost freed its `handle`, and the backfill guards on
+   `on conflict (handle) do nothing` — so **re-running 0003 after a claim would
+   recreate the ghost and re-insert all of its entries**, double-counting every
+   score. Re-running 0003 is only genuinely safe with 0005 applied.
+3. Moving entries could violate `unique (profile_id, game_id, puzzle_no)` if
+   the claimer had already posted that puzzle, aborting the whole claim.
+4. It never incremented `invites.uses`, so `max_uses` was unenforced.
+
+The fix inverts the direction: hand the **existing** profile to the new auth
+user instead of moving history onto a fresh one. Nothing about the historical
+record moves, so there is nothing to collide and nothing to lose.
+
+### Bootstrapping the first invite
+
+`create_invite()` requires `is_league_admin()`, which requires a claimed
+account, which requires an invite. Break the cycle once from the SQL editor,
+which runs as `postgres` and is not subject to that check:
+
+```sql
+insert into public.invites (code, league_id, created_by, max_uses)
+select 'FAMILY26', l.id, l.owner_id, 20
+from public.leagues l
+where l.slug = 'family-wordle'
+on conflict (code) do nothing;
+```
+
+Then the invite link is:
+
+```
+https://222caleb.github.io/wordle-tracker/?invite=FAMILY26
+```
+
+Each person opens it, picks their name, and sets a password. `max_uses` is 20
+rather than 5 because a failed attempt still counts a use.
+
+After Caleb has claimed his own account he is a real league owner, and every
+later invite can come from the app via `create_invite(league_id, max_uses, days)`.
+
+### Supabase Auth settings worth checking
+
+- **Authentication → Providers → Email**: if *Confirm email* is on, the claim is
+  parked in `localStorage` and completes when the person returns through the
+  emailed link. That path is implemented and tested, but for five family
+  members it is simpler to turn confirmation off.
+- **Authentication → URL Configuration**: set *Site URL* to the GitHub Pages
+  URL, or confirmation links will bounce to localhost.

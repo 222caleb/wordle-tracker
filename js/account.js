@@ -1,0 +1,261 @@
+// ---------------------------------------------------------------------------
+// ACCOUNTS — sign up, sign in, and claiming an existing player
+//
+// This is separate from js/auth.js on purpose. That file is the single
+// shared ADMIN password that gates delete buttons; this one is per-person
+// identity, which is what every RLS policy keys off. They coexist until the
+// data layer moves to entries, at which point auth.js goes away.
+//
+// The flow is driven entirely by an invite link:  index.html?invite=CODE
+// ---------------------------------------------------------------------------
+
+let accountProfile = null;         // this browser's profiles row, or null
+let joinCode       = null;         // invite code currently being redeemed
+let joinGhostId    = null;         // ghost chosen in step 1, or null for "I'm new"
+let joinGhostName  = null;
+
+const PENDING_KEY = 'wordlePendingClaim';
+
+// --- helpers ---------------------------------------------------------------
+
+// Display names are user-supplied and arrive from the database, so anything
+// bound for innerHTML goes through here first.
+function escapeHTML(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function inviteCodeFromURL() {
+  const q = new URLSearchParams(location.search).get('invite');
+  if (q) return q.trim().toUpperCase();
+  const m = location.hash.match(/^#join\/([A-Z0-9]+)$/i);
+  return m ? m[1].toUpperCase() : null;
+}
+
+function joinErr(msg) {
+  const el = document.getElementById('join-error');
+  if (el) el.textContent = msg || '';
+}
+
+function joinBusy(on) {
+  const el = document.getElementById('join-overlay');
+  if (el) el.classList.toggle('busy', !!on);
+}
+
+// Supabase surfaces errors as prose; map the ones users will actually hit.
+function friendlyAuthError(error) {
+  const m = (error && error.message || '').toLowerCase();
+  if (m.includes('already registered')) return 'That email already has an account — try signing in instead.';
+  if (m.includes('invalid login'))      return 'Wrong email or password.';
+  if (m.includes('at least'))           return 'Password must be at least 6 characters.';
+  if (m.includes('not claimable'))      return 'Someone already claimed that player.';
+  if (m.includes('invalid invite'))     return 'That invite code is not valid.';
+  if (m.includes('expired'))            return 'That invite link has expired.';
+  if (m.includes('used up'))            return 'That invite link has already been used.';
+  if (m.includes('email'))              return 'That email address was rejected.';
+  return (error && error.message) || 'Something went wrong.';
+}
+
+// --- who am I --------------------------------------------------------------
+
+async function loadAccountProfile() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { accountProfile = null; return null; }
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, handle, display_name, avatar_config')
+    .eq('auth_id', session.user.id)
+    .maybeSingle();
+  accountProfile = error ? null : data;
+  renderAccountChip();
+  return accountProfile;
+}
+
+function renderAccountChip() {
+  const el = document.getElementById('account-chip');
+  if (!el) return;
+  if (accountProfile) {
+    el.textContent = accountProfile.display_name;
+    el.classList.add('visible');
+  } else {
+    el.classList.remove('visible');
+  }
+}
+
+async function signOutAccount() {
+  await supabase.auth.signOut();
+  accountProfile = null;
+  renderAccountChip();
+  if (typeof showToast === 'function') showToast('Signed out');
+}
+
+// --- the join overlay ------------------------------------------------------
+
+async function openJoin(code) {
+  joinCode = code;
+  joinGhostId = joinGhostName = null;
+  document.getElementById('join-overlay').classList.add('active');
+  document.body.style.overflow = 'hidden';
+  joinErr('');
+  joinBusy(true);
+
+  const { data: leagueName, error } = await supabase.rpc('invite_league_name', { p_code: code });
+  joinBusy(false);
+
+  if (error || !leagueName) {
+    showJoinStep('bad');
+    return;
+  }
+  document.getElementById('join-league-name').textContent = leagueName;
+
+  const { data: members } = await supabase.rpc('claimable_members', { p_code: code });
+  // Names come from the database, so they go through escapeHTML before they
+  // reach innerHTML, and the click handler reads them from a data attribute
+  // rather than being interpolated into an inline string.
+  const list = document.getElementById('join-members');
+  list.innerHTML = (members || []).map(m => `
+    <button class="join-member" data-ghost="${escapeHTML(m.profile_id)}"
+            data-name="${escapeHTML(m.display_name)}">
+      <span class="join-member-name">${escapeHTML(m.display_name)}</span>
+      <span class="join-member-meta">${Number(m.entry_count)} games</span>
+    </button>
+  `).join('') || '<div class="join-empty">Everyone here has already been claimed.</div>';
+
+  list.querySelectorAll('.join-member').forEach(btn => {
+    btn.addEventListener('click', () => pickGhost(btn.dataset.ghost, btn.dataset.name));
+  });
+
+  showJoinStep('who');
+}
+
+function showJoinStep(step) {
+  ['who', 'account', 'done', 'bad', 'check'].forEach(s => {
+    const el = document.getElementById('join-step-' + s);
+    if (el) el.classList.toggle('active', s === step);
+  });
+}
+
+function pickGhost(id, name) {
+  joinGhostId = id;
+  joinGhostName = name;
+  document.getElementById('join-claiming').textContent = name
+    ? `Claiming ${name}'s history`
+    : 'Starting fresh';
+  joinErr('');
+  showJoinStep('account');
+  setTimeout(() => document.getElementById('join-email').focus(), 50);
+}
+
+function pickNewPlayer() {
+  joinGhostId = joinGhostName = null;
+  document.getElementById('join-claiming').textContent = 'Joining as a new player';
+  document.getElementById('join-name-group').classList.add('visible');
+  joinErr('');
+  showJoinStep('account');
+  setTimeout(() => document.getElementById('join-email').focus(), 50);
+}
+
+function toggleJoinMode() {
+  const btn = document.getElementById('join-mode-toggle');
+  const isNew = btn.dataset.mode !== 'signin';
+  btn.dataset.mode = isNew ? 'signin' : 'signup';
+  document.getElementById('join-submit').textContent = isNew ? 'SIGN IN & CLAIM' : 'CREATE ACCOUNT';
+  btn.textContent = isNew ? 'Need an account? Create one' : 'Already have an account? Sign in';
+  document.getElementById('join-name-group').classList.toggle(
+    'visible', !isNew && !joinGhostId
+  );
+  joinErr('');
+}
+
+async function submitJoin() {
+  const email = document.getElementById('join-email').value.trim();
+  const pass  = document.getElementById('join-password').value;
+  const name  = document.getElementById('join-name').value.trim();
+  const mode  = document.getElementById('join-mode-toggle').dataset.mode === 'signin'
+    ? 'signin' : 'signup';
+
+  if (!email || !pass) { joinErr('Email and password are both required.'); return; }
+  if (mode === 'signup' && pass.length < 6) {
+    joinErr('Password must be at least 6 characters.'); return;
+  }
+
+  joinErr('');
+  joinBusy(true);
+
+  let session = null;
+  if (mode === 'signin') {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
+    if (error) { joinBusy(false); joinErr(friendlyAuthError(error)); return; }
+    session = data.session;
+  } else {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password: pass,
+      options: { data: { display_name: name || joinGhostName || email.split('@')[0] } },
+    });
+    if (error) { joinBusy(false); joinErr(friendlyAuthError(error)); return; }
+    session = data.session;
+  }
+
+  // Email confirmation is on: there is no session yet. Park the claim so it
+  // completes when they come back through the emailed link.
+  if (!session) {
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ code: joinCode, ghostId: joinGhostId }));
+    joinBusy(false);
+    document.getElementById('join-check-email').textContent = email;
+    showJoinStep('check');
+    return;
+  }
+
+  await finishClaim(joinCode, joinGhostId);
+  joinBusy(false);
+}
+
+// Runs the actual RPC. Shared by submitJoin and the resume-after-email path.
+async function finishClaim(code, ghostId) {
+  const fn   = ghostId ? 'claim_ghost' : 'redeem_invite';
+  const args = ghostId ? { p_code: code, p_ghost: ghostId } : { p_code: code };
+
+  const { error } = await supabase.rpc(fn, args);
+  if (error) { joinErr(friendlyAuthError(error)); return false; }
+
+  localStorage.removeItem(PENDING_KEY);
+  await loadAccountProfile();
+
+  document.getElementById('join-done-name').textContent =
+    (accountProfile && accountProfile.display_name) || 'you';
+  showJoinStep('done');
+  return true;
+}
+
+function closeJoin() {
+  document.getElementById('join-overlay').classList.remove('active');
+  document.body.style.overflow = '';
+  history.replaceState(null, '', location.pathname);
+}
+
+// --- boot ------------------------------------------------------------------
+
+async function initAccounts() {
+  await loadAccountProfile();
+
+  // Coming back from a confirmation email mid-claim?
+  const pending = localStorage.getItem(PENDING_KEY);
+  if (pending && accountProfile) {
+    try {
+      const { code, ghostId } = JSON.parse(pending);
+      document.getElementById('join-overlay').classList.add('active');
+      document.body.style.overflow = 'hidden';
+      joinCode = code;
+      const ok = await finishClaim(code, ghostId);
+      if (!ok) showJoinStep('account');
+      return;
+    } catch (e) {
+      localStorage.removeItem(PENDING_KEY);
+    }
+  }
+
+  const code = inviteCodeFromURL();
+  if (code) openJoin(code);
+}

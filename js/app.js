@@ -88,6 +88,7 @@ subscribeToScores();
 checkHash();
 loadAvatars();
 checkHiatus();
+initAccounts();
 
 // Position tab indicator on load without transition
 const _initTab = document.querySelector('.tab.active');

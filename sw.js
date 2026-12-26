@@ -1,4 +1,4 @@
-const CACHE = 'wordle-dordle-v4';
+const CACHE = 'wordle-dordle-v5';
 const PRECACHE = [
   '/',
   '/index.html',
@@ -11,6 +11,7 @@ const PRECACHE = [
   '/js/submit.js',
   '/js/profile.js',
   '/js/wrapped.js',
+  '/js/account.js',
   '/js/app.js',
   '/wordle-tracker.png',
   '/manifest.json',
