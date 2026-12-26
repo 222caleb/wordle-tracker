@@ -11,15 +11,23 @@ Paste each file into the Supabase SQL editor, in order:
 1. `0001_schema.sql` — tables, indexes, puzzle-date functions
 2. `0002_rls.sql` — row level security, helper functions, join/claim functions
 3. `0003_backfill.sql` — migrates the family league across
+4. `0004_verify.sql` — read-only check that the backfill is faithful
 
-Then verify:
+`0004` is a single query returning one row per check. Every row must read `OK`
+in the `status` column. It compares per-player point totals and game counts
+between the legacy `scores` table and the new `entries` table, confirms the
+puzzle-date epoch, and confirms the duplicate rows the anon key could never
+delete (Caleb's puzzles 1989 and 1990) collapsed to one entry each.
+
+Then verify the lockdown from outside the database:
 
 ```bash
 python3 supabase/verify_rls.py
 ```
 
-`0003` ends with three verification queries that each report `OK` or `MISMATCH`.
-Run them after committing and confirm all three say `OK`.
+It uses the public anon key and asserts every new table refuses to leak. Before
+the migrations are applied it exits 2 with "Migration not applied yet", so a
+clean run is itself the signal that `0001`–`0003` landed.
 
 ## If something goes wrong
 

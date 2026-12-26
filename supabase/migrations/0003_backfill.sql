@@ -119,52 +119,6 @@ on conflict (profile_id, game_id, puzzle_no) do nothing;
 
 commit;
 
--- ---------------------------------------------------------------------
--- Verification — run after committing. All three should report OK.
--- ---------------------------------------------------------------------
-
--- a) Every legacy player/puzzle pair made it across exactly once.
-select
-  (select count(distinct (player, "puzzleNum")) from public.scores
-     where "puzzleNum" ~ '^[0-9]+$' and (score = 'X' or score ~ '^[1-6]$')) as legacy_unique,
-  (select count(*) from public.entries)                                     as migrated,
-  case when (select count(distinct (player, "puzzleNum")) from public.scores
-               where "puzzleNum" ~ '^[0-9]+$' and (score = 'X' or score ~ '^[1-6]$'))
-          = (select count(*) from public.entries)
-       then 'OK' else 'MISMATCH' end                                        as status;
-
--- b) Per-player totals match the legacy data, deduped the same way.
-with legacy as (
-  select distinct on (s.player, (s."puzzleNum")::int)
-    s.player, (s."puzzleNum")::int as pn,
-    case when s.score = 'X' then 7 else s.score::int end as val
-  from public.scores s
-  where s."puzzleNum" ~ '^[0-9]+$' and (s.score = 'X' or s.score ~ '^[1-6]$')
-  order by s.player, (s."puzzleNum")::int, s.id desc
-),
-new as (
-  select p.display_name as player, sum(coalesce(e.guesses, g.fail_value)) as total, count(*) as games
-  from public.entries e
-  join public.profiles p on p.id = e.profile_id
-  join public.games    g on g.id = e.game_id
-  group by p.display_name
-)
-select
-  l.player,
-  sum(l.val) as legacy_total, count(*) as legacy_games,
-  n.total    as new_total,    n.games   as new_games,
-  case when sum(l.val) = n.total and count(*) = n.games then 'OK' else 'MISMATCH' end as status
-from legacy l
-join new n on n.player = l.player
-group by l.player, n.total, n.games
-order by l.player;
-
--- c) Puzzle dates resolve correctly through the epoch.
-select
-  public.puzzle_date('wordle', 1961) as should_be_2026_11_01,
-  public.puzzle_date('wordle', 1997) as should_be_2026_12_07,
-  public.puzzle_date('wordle', 2015) as should_be_2026_12_25,
-  case when public.puzzle_date('wordle', 1961) = date '2026-11-01'
-        and public.puzzle_date('wordle', 1997) = date '2026-12-07'
-        and public.puzzle_date('wordle', 2015) = date '2026-12-25'
-       then 'OK' else 'MISMATCH' end as status;
+-- Verification lives in 0004_verify.sql. Run it after this, one query at a
+-- time -- the Supabase SQL editor only shows the result of the last
+-- statement, so pasting them together would hide the first two.
