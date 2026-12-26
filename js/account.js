@@ -166,6 +166,8 @@ function toggleJoinMode() {
   const btn = document.getElementById('join-mode-toggle');
   const isNew = btn.dataset.mode !== 'signin';
   btn.dataset.mode = isNew ? 'signin' : 'signup';
+  const title = document.getElementById('join-account-title');
+  if (title) title.textContent = isNew ? 'Sign in' : 'Create your account';
   document.getElementById('join-submit').textContent = isNew ? 'SIGN IN & CLAIM' : 'CREATE ACCOUNT';
   btn.textContent = isNew ? 'Need an account? Create one' : 'Already have an account? Sign in';
   document.getElementById('join-name-group').classList.toggle(
@@ -207,7 +209,7 @@ async function submitJoin() {
   // Email confirmation is on: there is no session yet. Park the claim so it
   // completes when they come back through the emailed link.
   if (!session) {
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ code: joinCode, ghostId: joinGhostId }));
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ code: joinCode, ghostId: joinGhostId, at: Date.now() }));
     joinBusy(false);
     document.getElementById('join-check-email').textContent = email;
     showJoinStep('check');
@@ -235,6 +237,17 @@ async function finishClaim(code, ghostId) {
   return true;
 }
 
+// Clears a parked claim and returns to the roster. The way out when a
+// recovery attempt is itself wrong -- e.g. the account was deleted.
+async function restartJoin() {
+  localStorage.removeItem(PENDING_KEY);
+  joinGhostId = joinGhostName = null;
+  document.getElementById('join-mode-toggle').dataset.mode = 'signin';
+  toggleJoinMode();
+  joinErr('');
+  if (joinCode) await openJoin(joinCode);
+}
+
 function closeJoin() {
   document.getElementById('join-overlay').classList.remove('active');
   document.body.style.overflow = '';
@@ -250,7 +263,10 @@ async function initAccounts() {
   const pending = localStorage.getItem(PENDING_KEY);
   if (pending) {
     try {
-      const { code, ghostId } = JSON.parse(pending);
+      const { code, ghostId, at } = JSON.parse(pending);
+      // A parked claim older than a day is almost certainly abandoned.
+      // Without this it hijacks every later visit to the site.
+      if (at && Date.now() - at > 86400000) throw new Error('stale');
       joinCode    = code;
       joinGhostId = ghostId;
       document.getElementById('join-overlay').classList.add('active');
