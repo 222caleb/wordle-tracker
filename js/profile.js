@@ -179,7 +179,7 @@ function renderProfileContent(player) {
   });
 
   // Same first-place rule as the leaderboard, so the two never disagree.
-  const rankStats = withholdFirstFromPending(
+  const rankStats = rankWithPendingLast(
     PLAYERS.map(p => {
       const pe = data.filter(e => e.player === p && e.month === now.getMonth() && e.year === now.getFullYear());
       const ps = pe.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));

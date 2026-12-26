@@ -296,19 +296,38 @@ header {
   text-overflow: ellipsis;
 }
 
-/* Still owes today's puzzle — barred from first place until they post. */
-.pending-dot {
-  color: var(--yellow);
+/* Still owes today's puzzle — ranked last until they post. */
+.pending-tag {
+  font-family: var(--mono);
   font-size: 9px;
-  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--yellow);
+  background: #2b2410;
+  border: 1px solid var(--yellow);
+  border-radius: 10px;
+  padding: 1px 6px;
+  white-space: nowrap;
   flex-shrink: 0;
   cursor: help;
-  animation: pendingPulse 2s ease-in-out infinite;
+  animation: pendingPulse 2.2s ease-in-out infinite;
 }
 
 @keyframes pendingPulse {
-  0%, 100% { opacity: 0.35; }
+  0%, 100% { opacity: 0.5; }
   50%      { opacity: 1; }
+}
+
+/* Sunk to the bottom — dimmed so it reads as "not ranked yet", not "losing". */
+.player-row.pending {
+  border-style: dashed;
+  background: transparent;
+}
+
+.player-row.pending .player-name-text,
+.player-row.pending .stat-val,
+.player-row.pending .rank {
+  opacity: 0.55;
 }
 
 .medal {

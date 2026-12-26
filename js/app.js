@@ -126,7 +126,7 @@ function buildTerminalLines() {
   const waiting = PLAYERS.filter(p => !playedToday.includes(p));
 
   const monthData = data.filter(e => e.month === month && e.year === year);
-  const monthStats = withholdFirstFromPending(
+  const monthStats = rankWithPendingLast(
     PLAYERS.map(p => {
       const entries = monthData.filter(e => e.player === p);
       const scores = entries.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));

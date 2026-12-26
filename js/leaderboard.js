@@ -40,17 +40,20 @@ function playersPendingToday(data) {
   return new Set(PLAYERS.filter(p => !posted.has(p)));
 }
 
-// Moves the best player who HAS posted today into first, leaving the rest of
-// the order untouched. If nobody has posted yet, nothing changes.
-function withholdFirstFromPending(stats, data) {
+// Anyone who still owes today's puzzle sorts below everyone who has posted,
+// keeping their normal order among themselves. Post your score and you snap
+// straight back to your real position.
+//
+// If nobody has posted yet (early morning) everyone is pending, so there is
+// nothing to sink them below and the order is left alone.
+function rankWithPendingLast(stats, data) {
   if (!stats.length) return stats;
   const pending = playersPendingToday(data);
-  if (!pending.size || !pending.has(stats[0].player)) return stats;
-  const i = stats.findIndex(s => !pending.has(s.player) && s.total !== null);
-  if (i <= 0) return stats;
-  const out = [...stats];
-  out.unshift(out.splice(i, 1)[0]);
-  return out;
+  if (!pending.size || pending.size === PLAYERS.length) return stats;
+  return [
+    ...stats.filter(s => !pending.has(s.player)),
+    ...stats.filter(s =>  pending.has(s.player)),
+  ];
 }
 
 // --- Season points (memoized — this was running 6x per render) ---
@@ -211,21 +214,25 @@ function renderLeaderboard(shouldAnimate = false) {
   // are settled history and are never reordered.
   const isLiveMonth = currentMonthKey === todayKey();
   const pending = isLiveMonth ? playersPendingToday(data) : new Set();
-  const ranked = isLiveMonth ? withholdFirstFromPending(stats, data) : stats;
+  const ranked = isLiveMonth ? rankWithPendingLast(stats, data) : stats;
 
   const maxCount = Math.max(...ranked.map(s => s.count), 1);
   const lb = document.getElementById('leaderboard');
   lb.innerHTML = '';
 
   ranked.forEach((s, i) => {
-    const isLeader = i === 0 && s.avg !== null;
-    const isSilver = i === 1 && s.avg !== null;
-    const isBronze = i === 2 && s.avg !== null;
+    // No podium styling for anyone who still owes today's puzzle.
+    const owesToday = pending.has(s.player);
+    const eligible  = s.avg !== null && !owesToday;
+    const isLeader = i === 0 && eligible;
+    const isSilver = i === 1 && eligible;
+    const isBronze = i === 2 && eligible;
 
     let rowClass = 'player-row';
     if (isLeader) rowClass += ' leader';
     else if (isSilver) rowClass += ' silver';
     else if (isBronze) rowClass += ' bronze';
+    if (owesToday) rowClass += ' pending';
     if (!showSeasonPts) rowClass += ' no-season-pts';
 
     let rankLabel, medal;
@@ -275,8 +282,8 @@ function renderLeaderboard(shouldAnimate = false) {
         return `<span class="score-badge score-badge-${v}" onclick="showBadgeInfo(event,'${v}',${count})">${count} ${b.label}</span>`;
       }).join('');
 
-    const pendingHTML = pending.has(s.player)
-      ? `<span class="pending-dot" title="${s.player} hasn't posted today's Wordle yet — no first place until they do">●</span>`
+    const pendingHTML = owesToday
+      ? `<span class="pending-tag" title="Ranked last until today's Wordle is posted">OWES TODAY</span>`
       : '';
 
     card.innerHTML = `
