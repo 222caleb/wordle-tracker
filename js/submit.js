@@ -23,6 +23,13 @@ function submitScore() {
   };
 
   supabase.from('scores').insert([entry]).then(() => fetchScores());
+
+  // Dual-write: mirror into the new entries table. Best effort and
+  // deliberately not awaited -- `scores` remains the source of truth, so a
+  // failure here must never block or alter the submission.
+  if (typeof mirrorEntryToNewModel === 'function') {
+    mirrorEntryToNewModel(player, parsed, text);
+  }
   showScoreReveal(player, parsed.score);
   document.getElementById('submit-text').value = '';
   document.getElementById('submit-player').value = '';

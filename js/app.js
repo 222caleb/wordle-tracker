@@ -88,7 +88,7 @@ subscribeToScores();
 checkHash();
 loadAvatars();
 checkHiatus();
-initAccounts();
+initAccounts().then(() => { if (typeof refreshAdminUI === 'function') refreshAdminUI(); });
 
 // Position tab indicator on load without transition
 const _initTab = document.querySelector('.tab.active');

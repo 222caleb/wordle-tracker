@@ -3122,3 +3122,39 @@ a.history-wordle:hover {
   cursor: pointer;
 }
 .account-menu-btn:hover { border-color: #e74c3c; color: #e74c3c; }
+
+/* Invite admin */
+.account-menu-invites          { display: none; margin-bottom: 6px; }
+.account-menu-invites.visible  { display: block; }
+.account-menu-btn:hover.account-menu-invites,
+.account-menu-invites:hover    { border-color: #6aaa64; color: #6aaa64; }
+
+.invite-modal   { max-width: 430px; }
+.invite-sub     { font-size: 13px; opacity: 0.65; line-height: 1.5; margin-bottom: 14px; }
+.invite-list    { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; }
+.invite-empty   { font-size: 13px; opacity: 0.5; padding: 10px 0; }
+
+.invite-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #333); border-radius: 9px;
+}
+.invite-row.dead { opacity: 0.42; }
+.invite-main  { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.invite-code  { font-size: 15px; font-weight: 800; letter-spacing: 0.12em; }
+.invite-meta  { font-size: 11px; opacity: 0.6; letter-spacing: 0.04em; }
+
+.invite-copy {
+  flex-shrink: 0; padding: 6px 11px;
+  border: 1px solid var(--border, #333); border-radius: 7px;
+  background: transparent; color: inherit; font: inherit;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em; cursor: pointer;
+}
+.invite-copy:hover { border-color: #6aaa64; color: #6aaa64; }
+
+.invite-new       { border-top: 1px solid var(--border, #333); padding-top: 14px; }
+.invite-new-title {
+  font-size: 11px; font-weight: 800; letter-spacing: 0.12em;
+  text-transform: uppercase; opacity: 0.55; margin-bottom: 10px;
+}
+.invite-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }

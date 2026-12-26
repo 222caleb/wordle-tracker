@@ -35,6 +35,8 @@
       <span id="account-chip" class="account-chip" onclick="toggleAccountMenu(event)"></span>
       <span class="account-menu" id="account-menu">
         <span class="account-menu-who" id="account-menu-who"></span>
+        <button class="account-menu-btn account-menu-invites" id="account-menu-invites"
+                onclick="openInvites()">INVITES</button>
         <button class="account-menu-btn" onclick="signOutAccount()">SIGN OUT</button>
       </span>
     </span>
@@ -112,6 +114,36 @@
       </div>
     </div>
 
+  </div>
+</div>
+
+<!-- League invites, admins only -->
+<div class="modal-overlay" id="invite-modal">
+  <div class="modal invite-modal">
+    <div class="modal-title">Invites</div>
+    <div class="invite-sub">Anyone with a link can join <strong id="invite-league"></strong>
+      and claim an unclaimed player.</div>
+
+    <div class="invite-list" id="invite-list"></div>
+
+    <div class="invite-new">
+      <div class="invite-new-title">New code</div>
+      <div class="invite-fields">
+        <div class="modal-group">
+          <label>Max uses</label>
+          <input type="number" id="invite-uses" min="1" placeholder="unlimited" />
+        </div>
+        <div class="modal-group">
+          <label>Expires in (days)</label>
+          <input type="number" id="invite-days" min="1" placeholder="never" />
+        </div>
+      </div>
+      <button class="submit-btn" onclick="createInvite()">CREATE CODE</button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="cancel-btn" onclick="closeInvites()">CLOSE</button>
+    </div>
   </div>
 </div>
 
@@ -397,6 +429,7 @@
 <script src="js/config.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/account.js"></script>
+<script src="js/entries.js"></script>
 <script src="js/data.js"></script>
 <script src="js/leaderboard.js"></script>
 <script src="js/history.js"></script>
