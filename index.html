@@ -31,7 +31,13 @@
     WORDLE DORDLE
   </div>
   <div class="header-right">
-    <span id="account-chip" class="account-chip" onclick="signOutAccount()" title="Sign out"></span>
+    <span class="account-wrap">
+      <span id="account-chip" class="account-chip" onclick="toggleAccountMenu(event)"></span>
+      <span class="account-menu" id="account-menu">
+        <span class="account-menu-who" id="account-menu-who"></span>
+        <button class="account-menu-btn" onclick="signOutAccount()">SIGN OUT</button>
+      </span>
+    </span>
     <span id="admin-badge" class="admin-badge">ADMIN</span>
     <button id="logout-btn" class="logout-btn" onclick="adminLogout()">LOGOUT</button>
     <span id="header-date"></span>

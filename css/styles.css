@@ -3079,3 +3079,46 @@ a.history-wordle:hover {
   .join-card  { padding: 22px 18px 18px; }
   .join-title { font-size: 22px; }
 }
+
+/* Account chip menu — a click used to sign out immediately. */
+.account-wrap { position: relative; display: inline-block; }
+
+.account-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 500;
+  display: none;
+  min-width: 150px;
+  padding: 10px;
+  border: 1px solid var(--border, #333);
+  border-radius: 10px;
+  background: var(--panel, #141414);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  text-align: left;
+}
+.account-menu.open { display: block; }
+
+.account-menu-who {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.55;
+  white-space: nowrap;
+}
+.account-menu-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border, #333);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.account-menu-btn:hover { border-color: #e74c3c; color: #e74c3c; }

@@ -83,7 +83,25 @@ function renderAccountChip() {
   }
 }
 
+// The chip used to sign out on a single click, which is far too easy to do
+// by accident when it is the only thing in the corner showing your name.
+function toggleAccountMenu(e) {
+  if (e) e.stopPropagation();
+  const m = document.getElementById('account-menu');
+  if (!m) return;
+  const who = document.getElementById('account-menu-who');
+  if (who && accountProfile) who.textContent = accountProfile.display_name;
+  m.classList.toggle('open');
+}
+
+function closeAccountMenu() {
+  const m = document.getElementById('account-menu');
+  if (m) m.classList.remove('open');
+}
+document.addEventListener('click', closeAccountMenu);
+
 async function signOutAccount() {
+  closeAccountMenu();
   await supabase.auth.signOut();
   accountProfile = null;
   renderAccountChip();
