@@ -30,6 +30,29 @@ function statsForMonthKey(key, data) {
     .sort((a,b) => a.total !== b.total ? a.total - b.total : a.avg - b.avg);
 }
 
+// --- Pending today -------------------------------------------------------
+// You don't get to sit in first place while you still owe today's puzzle.
+function playersPendingToday(data) {
+  const today = String(todaysPuzzleNum());
+  const posted = new Set(
+    (data || loadData()).filter(e => String(e.puzzleNum) === today).map(e => e.player)
+  );
+  return new Set(PLAYERS.filter(p => !posted.has(p)));
+}
+
+// Moves the best player who HAS posted today into first, leaving the rest of
+// the order untouched. If nobody has posted yet, nothing changes.
+function withholdFirstFromPending(stats, data) {
+  if (!stats.length) return stats;
+  const pending = playersPendingToday(data);
+  if (!pending.size || !pending.has(stats[0].player)) return stats;
+  const i = stats.findIndex(s => !pending.has(s.player) && s.total !== null);
+  if (i <= 0) return stats;
+  const out = [...stats];
+  out.unshift(out.splice(i, 1)[0]);
+  return out;
+}
+
 // --- Season points (memoized — this was running 6x per render) ---
 let _ptsCache = {};
 function clearPointsCache() { _ptsCache = {}; }
@@ -184,11 +207,17 @@ function renderLeaderboard(shouldAnimate = false) {
     return a.avg - b.avg;
   });
 
-  const maxCount = Math.max(...stats.map(s => s.count), 1);
+  // Only the live month has a "today" anyone can still owe. Finished months
+  // are settled history and are never reordered.
+  const isLiveMonth = currentMonthKey === todayKey();
+  const pending = isLiveMonth ? playersPendingToday(data) : new Set();
+  const ranked = isLiveMonth ? withholdFirstFromPending(stats, data) : stats;
+
+  const maxCount = Math.max(...ranked.map(s => s.count), 1);
   const lb = document.getElementById('leaderboard');
   lb.innerHTML = '';
 
-  stats.forEach((s, i) => {
+  ranked.forEach((s, i) => {
     const isLeader = i === 0 && s.avg !== null;
     const isSilver = i === 1 && s.avg !== null;
     const isBronze = i === 2 && s.avg !== null;
@@ -246,14 +275,21 @@ function renderLeaderboard(shouldAnimate = false) {
         return `<span class="score-badge score-badge-${v}" onclick="showBadgeInfo(event,'${v}',${count})">${count} ${b.label}</span>`;
       }).join('');
 
+    const pendingHTML = pending.has(s.player)
+      ? `<span class="pending-dot" title="${s.player} hasn't posted today's Wordle yet — no first place until they do">●</span>`
+      : '';
+
     card.innerHTML = `
       <div class="${rowClass}">
         ${rankLabel}
         <div class="player-name">
           ${medal}
           ${avatarImgHTML(s.player, 'player-avatar', true)}
-          <span onclick="openProfile('${s.player}', event)" style="cursor:pointer">${s.player}</span>
-          ${badgesHTML}
+          <div class="name-main">
+            <span class="player-name-text" onclick="openProfile('${s.player}', event)">${s.player}</span>
+            ${pendingHTML}
+            ${badgesHTML}
+          </div>
           <div class="name-right">
             ${sparklineHTML}
             <span class="expand-icon">▾</span>

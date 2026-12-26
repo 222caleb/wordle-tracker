@@ -126,13 +126,16 @@ function buildTerminalLines() {
   const waiting = PLAYERS.filter(p => !playedToday.includes(p));
 
   const monthData = data.filter(e => e.month === month && e.year === year);
-  const monthStats = PLAYERS.map(p => {
-    const entries = monthData.filter(e => e.player === p);
-    const scores = entries.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));
-    const total = scores.length ? scores.reduce((a,b)=>a+b,0) : null;
-    const avg = scores.length ? scores.reduce((a,b)=>a+b,0)/scores.length : null;
-    return { player: p, total, avg, count: entries.length };
-  }).filter(s => s.total !== null).sort((a,b) => a.total !== b.total ? a.total - b.total : a.avg - b.avg);
+  const monthStats = withholdFirstFromPending(
+    PLAYERS.map(p => {
+      const entries = monthData.filter(e => e.player === p);
+      const scores = entries.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));
+      const total = scores.length ? scores.reduce((a,b)=>a+b,0) : null;
+      const avg = scores.length ? scores.reduce((a,b)=>a+b,0)/scores.length : null;
+      return { player: p, total, avg, count: entries.length };
+    }).filter(s => s.total !== null).sort((a,b) => a.total !== b.total ? a.total - b.total : a.avg - b.avg),
+    data
+  );
 
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);

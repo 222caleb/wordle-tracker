@@ -178,12 +178,16 @@ function renderProfileContent(player) {
     if (ma > worstA) { worstA = ma; worstM = month; }
   });
 
-  const rankStats = PLAYERS.map(p => {
-    const pe = data.filter(e => e.player === p && e.month === now.getMonth() && e.year === now.getFullYear());
-    const ps = pe.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));
-    const pt = ps.length ? ps.reduce((a,b)=>a+b,0) : null;
-    return { player: p, total: pt, avg: ps.length ? pt/ps.length : null };
-  }).filter(s => s.total !== null).sort((a,b) => a.total !== b.total ? a.total-b.total : a.avg-b.avg);
+  // Same first-place rule as the leaderboard, so the two never disagree.
+  const rankStats = withholdFirstFromPending(
+    PLAYERS.map(p => {
+      const pe = data.filter(e => e.player === p && e.month === now.getMonth() && e.year === now.getFullYear());
+      const ps = pe.map(e => e.score === 'X' ? 7 : parseInt(e.score, 10));
+      const pt = ps.length ? ps.reduce((a,b)=>a+b,0) : null;
+      return { player: p, total: pt, avg: ps.length ? pt/ps.length : null };
+    }).filter(s => s.total !== null).sort((a,b) => a.total !== b.total ? a.total-b.total : a.avg-b.avg),
+    data
+  );
   const rank = rankStats.findIndex(s => s.player === player) + 1;
 
   const dist = {};

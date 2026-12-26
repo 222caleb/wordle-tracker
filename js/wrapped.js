@@ -2,18 +2,7 @@
 // SEASON WRAPPED — Spotify-Wrapped-style story cards for a finished season
 // =========================================================================
 
-// Wordle #0 = 2021-06-19 (verified against this league's own data:
-// Nov 1 2026 = #1961, Dec 7 2026 = #1997). Lets us date any puzzle exactly.
-const WORDLE_EPOCH = Date.UTC(2021, 5, 19);
-
-function puzzleDate(n) {
-  return new Date(WORDLE_EPOCH + Number(n) * 86400000);
-}
-
-function puzzleDateLabel(n) {
-  const d = puzzleDate(n);
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
-}
+// WORDLE_EPOCH, puzzleDate and puzzleDateLabel live in config.js.
 
 const scoreVal = e => e.score === 'X' ? 7 : parseInt(e.score, 10);
 

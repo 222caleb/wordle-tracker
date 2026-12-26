@@ -1,4 +1,4 @@
-const CACHE = 'wordle-dordle-v3';
+const CACHE = 'wordle-dordle-v4';
 const PRECACHE = [
   '/',
   '/index.html',

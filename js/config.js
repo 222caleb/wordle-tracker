@@ -62,6 +62,26 @@ function seasonScores(s, data) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// PUZZLE DATES
+// Wordle #0 = 2021-06-19, verified against this league's own data
+// (#1930 = Oct 1 2026, #1961 = Nov 1 2026, #1997 = Dec 7 2026).
+// ---------------------------------------------------------------------------
+const WORDLE_EPOCH = Date.UTC(2021, 5, 19);
+
+function puzzleDate(n) { return new Date(WORDLE_EPOCH + Number(n) * 86400000); }
+
+function puzzleDateLabel(n) {
+  const d = puzzleDate(n);
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
+
+// Today's puzzle number, derived from the local calendar date.
+function todaysPuzzleNum() {
+  const n = new Date();
+  return Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - WORDLE_EPOCH) / 86400000);
+}
+
 // --- View state -------------------------------------------------------------
 let currentSeasonId = activeSeason().id;
 // Which month the leaderboard is showing, as an absolute key.
