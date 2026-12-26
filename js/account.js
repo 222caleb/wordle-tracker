@@ -98,14 +98,20 @@ async function openJoin(code) {
   document.getElementById('join-overlay').classList.add('active');
   document.body.style.overflow = 'hidden';
   joinErr('');
-  joinBusy(true);
 
+  if (await populateJoinRoster(code)) showJoinStep('who');
+}
+
+// Fills in the league name and the claimable roster. Returns false if the
+// invite is dead, having already shown the dead-link step.
+async function populateJoinRoster(code) {
+  joinBusy(true);
   const { data: leagueName, error } = await supabase.rpc('invite_league_name', { p_code: code });
   joinBusy(false);
 
   if (error || !leagueName) {
     showJoinStep('bad');
-    return;
+    return false;
   }
   document.getElementById('join-league-name').textContent = leagueName;
 
@@ -126,7 +132,7 @@ async function openJoin(code) {
     btn.addEventListener('click', () => pickGhost(btn.dataset.ghost, btn.dataset.name));
   });
 
-  showJoinStep('who');
+  return true;
 }
 
 function showJoinStep(step) {
@@ -242,14 +248,28 @@ async function initAccounts() {
 
   // Coming back from a confirmation email mid-claim?
   const pending = localStorage.getItem(PENDING_KEY);
-  if (pending && accountProfile) {
+  if (pending) {
     try {
       const { code, ghostId } = JSON.parse(pending);
+      joinCode    = code;
+      joinGhostId = ghostId;
       document.getElementById('join-overlay').classList.add('active');
       document.body.style.overflow = 'hidden';
-      joinCode = code;
-      const ok = await finishClaim(code, ghostId);
-      if (!ok) showJoinStep('account');
+
+      if (accountProfile) {
+        const ok = await finishClaim(code, ghostId);
+        if (!ok) showJoinStep('account');
+        return;
+      }
+
+      // Signed up but never got a session: the confirmation link expired, or
+      // was opened somewhere this browser cannot see. Previously this fell
+      // through in silence and looked like the link simply did nothing.
+      await populateJoinRoster(code);
+      showJoinStep('account');
+      document.getElementById('join-mode-toggle').dataset.mode = 'signup';
+      toggleJoinMode();   // flip to sign-in, since the account already exists
+      joinErr('You already created this account. Sign in to finish claiming it.');
       return;
     } catch (e) {
       localStorage.removeItem(PENDING_KEY);
