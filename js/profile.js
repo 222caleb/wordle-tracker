@@ -81,6 +81,16 @@ async function loadAvatars() {
       console.warn('[avatars] load failed:', error.message);
       return false;
     }
+    // An RLS-protected table returns an EMPTY ARRAY, not an error, to a role
+    // with no matching policy. [] is truthy, so the previous version marked
+    // avatars as loaded with an empty cache and silently rendered defaults --
+    // the same class of bug as the empty catch it replaced.
+    if (data && !data.length) {
+      console.warn('[avatars] query returned 0 rows. If this only happens ' +
+                   'while signed in, the avatars table has RLS enabled with ' +
+                   'no policy for the authenticated role.');
+      return false;
+    }
     if (data) {
       data.forEach(row => { _avatarCache[row.player] = row.config; });
       _avatarsLoaded = true;
