@@ -115,6 +115,7 @@ async function signOutAccount() {
   accountProfile = null;
   renderAccountChip();
   if (typeof myLeague !== 'undefined') myLeague = null;
+  if (typeof setAdminState === 'function') setAdminState(false);
   if (typeof refreshAdminUI === 'function') await refreshAdminUI();
   if (typeof applySubmitIdentity === 'function') applySubmitIdentity();
   if (typeof fetchScores === 'function') fetchScores();

@@ -207,7 +207,11 @@ async function createInvite() {
 async function refreshAdminUI() {
   await loadLeagueContext();
   const btn = document.getElementById('account-menu-invites');
-  if (btn) btn.classList.toggle('visible', !!(myLeague && myLeague.is_admin));
+  const admin = !!(myLeague && myLeague.is_admin);
+  if (btn) btn.classList.toggle('visible', admin);
+  // The ADMIN badge and the delete buttons in history follow LEAGUE role,
+  // not the mere existence of a session.
+  if (typeof setAdminState === 'function') setAdminState(admin);
   applySubmitIdentity();
 }
 

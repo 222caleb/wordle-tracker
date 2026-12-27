@@ -13,6 +13,7 @@ async function fetchScores() {
       allScores = rows;
       if (typeof clearPointsCache === 'function') clearPointsCache();
       renderAll();
+      if (typeof ensureAvatars === 'function') ensureAvatars();
       if (!_celebrationChecked) { _celebrationChecked = true; checkCelebration(); }
       return;
     }
@@ -44,6 +45,7 @@ async function fetchScoresLegacy() {
   allScores = Object.values(latestByKey);
   if (typeof clearPointsCache === 'function') clearPointsCache();
   renderAll();
+  if (typeof ensureAvatars === 'function') ensureAvatars();
   if (!_celebrationChecked) { _celebrationChecked = true; checkCelebration(); }
 }
 

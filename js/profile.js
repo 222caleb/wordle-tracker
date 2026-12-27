@@ -70,14 +70,36 @@ const ARRAY_PARAMS = new Set(['skinColor','hair','hairColor','eyes','eyebrows','
 // --- Cross-device avatar cache ---
 let _avatarCache = {};
 
+let _avatarsLoaded = false;
+
 async function loadAvatars() {
   try {
     const { data, error } = await supabase.from('avatars').select('player, config');
-    if (!error && data) {
-      data.forEach(row => { _avatarCache[row.player] = row.config; });
-      renderLeaderboard();
+    if (error) {
+      // This used to be swallowed by an empty catch, so a failure here was
+      // indistinguishable from everyone genuinely having a default avatar.
+      console.warn('[avatars] load failed:', error.message);
+      return false;
     }
-  } catch(e) {}
+    if (data) {
+      data.forEach(row => { _avatarCache[row.player] = row.config; });
+      _avatarsLoaded = true;
+      // renderAll, not just the leaderboard: avatars appear in several views
+      // and whichever render happened to run first would otherwise keep the
+      // default DiceBear seed.
+      if (typeof renderAll === 'function') renderAll(); else renderLeaderboard();
+      return true;
+    }
+  } catch (e) {
+    console.warn('[avatars] load threw:', e && e.message);
+  }
+  return false;
+}
+
+// Called after any data refetch: if avatars arrived first, the re-render
+// already has them; if they have not arrived yet, fetch them now.
+function ensureAvatars() {
+  if (!_avatarsLoaded) loadAvatars();
 }
 
 // --- Avatar helpers ---

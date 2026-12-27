@@ -1,7 +1,16 @@
 // --- Auth ---
+//
+// THIS FILE IS THE LEGACY SHARED-ADMIN LOGIN. It predates per-person
+// accounts in js/account.js and the two were colliding: checkSession()
+// granted admin to ANY Supabase session, so simply signing in as yourself
+// lit up the ADMIN badge. Worse, adminLogout() called supabase.auth.signOut()
+// without clearing accountProfile, so the header still showed your name
+// while you were actually signed out -- the UI lied about who you were.
+//
+// Admin now means LEAGUE admin, set from myLeague.is_admin by
+// refreshAdminUI(). Being signed in grants nothing by itself.
 async function checkSession() {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (session) setAdminState(true);
+  // Intentionally does nothing. Admin state is derived from league role.
 }
 
 function setAdminState(val) {
@@ -19,14 +28,24 @@ async function adminLogin() {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) { errEl.textContent = 'Invalid email or password.'; return; }
   closeAdminModal();
-  setAdminState(true);
-  showToast('Logged in as admin');
+  // Signing in proves who you are, not what you may do. Admin follows from
+  // league role; granting it here was the same bug by another door.
+  if (typeof loadAccountProfile === 'function') await loadAccountProfile();
+  if (typeof refreshAdminUI === 'function') await refreshAdminUI();
+  if (typeof fetchScores === 'function') fetchScores();
+  showToast(isAdmin ? 'Logged in as admin' : 'Signed in');
 }
 
 async function adminLogout() {
-  await supabase.auth.signOut();
+  // Route through the single sign-out path so every piece of UI that
+  // depends on identity is updated together.
   setAdminState(false);
-  showToast('Logged out');
+  if (typeof signOutAccount === 'function') {
+    await signOutAccount();
+  } else {
+    await supabase.auth.signOut();
+    showToast('Logged out');
+  }
 }
 
 function openAdminModal() {
