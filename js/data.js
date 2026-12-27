@@ -2,7 +2,26 @@
 function loadData() { return allScores; }
 
 let _celebrationChecked = false;
+
 async function fetchScores() {
+  // Read cutover. If the new source is selected but unusable right now --
+  // signed out, no league, read refused -- fall back to legacy rather than
+  // rendering an empty site. Source of truth degrades, the site does not.
+  if (typeof dataSource === 'function' && dataSource() === 'entries') {
+    const rows = await fetchScoresFromEntries();
+    if (rows) {
+      allScores = rows;
+      if (typeof clearPointsCache === 'function') clearPointsCache();
+      renderAll();
+      if (!_celebrationChecked) { _celebrationChecked = true; checkCelebration(); }
+      return;
+    }
+    console.warn('[data] entries unavailable, falling back to scores');
+  }
+  return fetchScoresLegacy();
+}
+
+async function fetchScoresLegacy() {
   const PAGE = 1000;
   let all = [], from = 0;
   while (true) {
