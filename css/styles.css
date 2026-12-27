@@ -3158,3 +3158,22 @@ a.history-wordle:hover {
   text-transform: uppercase; opacity: 0.55; margin-bottom: 10px;
 }
 .invite-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+
+/* Sign-in entry point. Without it, signing out locks you out: the only
+   other way in is an invite link. */
+.signin-btn {
+  display: none;
+  padding: 4px 11px;
+  border: 1px solid var(--border, #333);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.signin-btn.visible { display: inline-block; }
+.signin-btn:hover   { opacity: 1; border-color: #6aaa64; color: #6aaa64; }

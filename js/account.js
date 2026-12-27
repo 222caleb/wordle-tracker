@@ -75,11 +75,14 @@ async function loadAccountProfile() {
 function renderAccountChip() {
   const el = document.getElementById('account-chip');
   if (!el) return;
+  const signin = document.getElementById('signin-btn');
   if (accountProfile) {
     el.textContent = accountProfile.display_name;
     el.classList.add('visible');
+    if (signin) signin.classList.remove('visible');
   } else {
     el.classList.remove('visible');
+    if (signin) signin.classList.add('visible');
   }
 }
 
@@ -105,10 +108,29 @@ async function signOutAccount() {
   await supabase.auth.signOut();
   accountProfile = null;
   renderAccountChip();
+  if (typeof refreshAdminUI === 'function') await refreshAdminUI();
+  if (typeof fetchScores === 'function') fetchScores();
   if (typeof showToast === 'function') showToast('Signed out');
 }
 
 // --- the join overlay ------------------------------------------------------
+
+// Sign in with no invite involved. Without this the only way into an account
+// is an invite link, so signing out locks you out of your own site.
+function openSignIn() {
+  closeAccountMenu();
+  joinCode = joinGhostId = joinGhostName = null;
+  document.getElementById('join-overlay').classList.add('active');
+  document.body.style.overflow = 'hidden';
+  document.getElementById('join-claiming').textContent = '';
+  document.getElementById('join-name-group').classList.remove('visible');
+  joinErr('');
+  // force sign-in mode
+  document.getElementById('join-mode-toggle').dataset.mode = 'signup';
+  toggleJoinMode();
+  showJoinStep('account');
+  setTimeout(() => document.getElementById('join-email').focus(), 50);
+}
 
 async function openJoin(code) {
   joinCode = code;
@@ -234,6 +256,19 @@ async function submitJoin() {
     return;
   }
 
+  if (!joinCode) {
+    // Plain sign-in, no invite: nothing to redeem.
+    await loadAccountProfile();
+    if (typeof refreshAdminUI === 'function') await refreshAdminUI();
+    if (typeof fetchScores === 'function') fetchScores();
+    joinBusy(false);
+    closeJoin();
+    if (typeof showToast === 'function') {
+      showToast(`Signed in as ${(accountProfile && accountProfile.display_name) || 'you'}`);
+    }
+    return;
+  }
+
   await finishClaim(joinCode, joinGhostId);
   joinBusy(false);
 }
@@ -263,7 +298,7 @@ async function restartJoin() {
   document.getElementById('join-mode-toggle').dataset.mode = 'signin';
   toggleJoinMode();
   joinErr('');
-  if (joinCode) await openJoin(joinCode);
+  if (joinCode) { await openJoin(joinCode); } else { closeJoin(); }
 }
 
 function closeJoin() {
