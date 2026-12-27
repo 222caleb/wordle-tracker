@@ -20,6 +20,7 @@
 
 let myLeague   = null;   // { league_id, name, slug, role, status, is_admin }
 let rosterByName = {};   // 'Caleb' -> profile_id
+let rosterList   = [];   // full roster rows, incl. status
 let _rosterLoaded = false;
 
 async function loadLeagueContext() {
@@ -34,7 +35,8 @@ async function loadLeagueContext() {
 
   const { data: roster } = await supabase.rpc('league_roster', { p_league: myLeague.league_id });
   rosterByName = {};
-  (roster || []).forEach(r => { rosterByName[r.display_name] = r.profile_id; });
+  rosterList = roster || [];
+  rosterList.forEach(r => { rosterByName[r.display_name] = r.profile_id; });
   _rosterLoaded = true;
 
   return myLeague;
@@ -206,6 +208,7 @@ async function refreshAdminUI() {
   await loadLeagueContext();
   const btn = document.getElementById('account-menu-invites');
   if (btn) btn.classList.toggle('visible', !!(myLeague && myLeague.is_admin));
+  applySubmitIdentity();
 }
 
 // ---------------------------------------------------------------------------
@@ -336,4 +339,57 @@ async function compareDataSources() {
   console.log('  from scores :', JSON.stringify(standings(legacy)));
   console.log('  from entries:', JSON.stringify(standings(fresh)));
   return { onlyLegacy, onlyNew, scoreDiff, monthDiff };
+}
+
+
+// ---------------------------------------------------------------------------
+// SUBMIT IDENTITY
+//
+// The picker offered all five names to everyone, so a signed-in user could
+// still post a score as anybody. The database already refuses this on the
+// entries side -- can_write_entries_for() allows your own profile and ghost
+// members of a league you administer, nothing else -- but the legacy scores
+// table has no such protection, and the picker should not offer what the
+// rules forbid.
+//
+// Signed out, the picker is left alone: the cutover is not the default yet
+// and the family still needs to post.
+// ---------------------------------------------------------------------------
+function applySubmitIdentity() {
+  const sel = document.getElementById('submit-player');
+  if (!sel) return;
+
+  const note = document.getElementById('submit-identity-note');
+
+  if (!accountProfile || !myLeague) {
+    // Restore the full list for signed-out use.
+    sel.disabled = false;
+    if (note) note.textContent = '';
+    return;
+  }
+
+  const me = accountProfile.display_name;
+  // Admins may also post for members who have not claimed an account yet.
+  const ghosts = myLeague.is_admin
+    ? rosterList.filter(r => r.status === 'ghost').map(r => r.display_name)
+    : [];
+  const allowed = [me, ...ghosts.filter(g => g !== me)];
+
+  const keep = new Set(allowed);
+  [...sel.options].forEach(o => {
+    if (!o.value && !o.textContent.trim()) return;
+    const name = o.value || o.textContent.trim();
+    if (name === 'Select...' || name === '') return;
+    o.hidden   = !keep.has(name);
+    o.disabled = !keep.has(name);
+  });
+
+  if (!keep.has(sel.value)) sel.value = me;
+  sel.disabled = allowed.length === 1;
+
+  if (note) {
+    note.textContent = ghosts.length
+      ? `Posting as ${me}. As league admin you can also post for ${ghosts.join(', ')} until they sign up.`
+      : `Posting as ${me}.`;
+  }
 }

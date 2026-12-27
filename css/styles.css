@@ -3098,6 +3098,9 @@ a.history-wordle:hover {
   text-align: left;
 }
 .account-menu.open { display: block; }
+/* .header-right sets white-space: pre, which this inherits -- the newlines and
+   indentation in the markup were rendering as literal whitespace. */
+.account-menu, .account-menu * { white-space: normal; }
 
 .account-menu-who {
   display: block;
@@ -3177,3 +3180,11 @@ a.history-wordle:hover {
 }
 .signin-btn.visible { display: inline-block; }
 .signin-btn:hover   { opacity: 1; border-color: #6aaa64; color: #6aaa64; }
+
+.submit-identity-note {
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.6;
+  margin: -6px 0 12px;
+}
+.submit-identity-note:empty { display: none; }

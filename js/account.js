@@ -114,7 +114,9 @@ async function signOutAccount() {
   await supabase.auth.signOut();
   accountProfile = null;
   renderAccountChip();
+  if (typeof myLeague !== 'undefined') myLeague = null;
   if (typeof refreshAdminUI === 'function') await refreshAdminUI();
+  if (typeof applySubmitIdentity === 'function') applySubmitIdentity();
   if (typeof fetchScores === 'function') fetchScores();
   if (typeof showToast === 'function') showToast('Signed out');
 }
@@ -214,7 +216,9 @@ function toggleJoinMode() {
   btn.dataset.mode = isNew ? 'signin' : 'signup';
   const title = document.getElementById('join-account-title');
   if (title) title.textContent = isNew ? 'Sign in' : 'Create your account';
-  document.getElementById('join-submit').textContent = isNew ? 'SIGN IN & CLAIM' : 'CREATE ACCOUNT';
+  // "& CLAIM" only makes sense when an invite is actually being redeemed.
+  document.getElementById('join-submit').textContent =
+    isNew ? (joinCode ? 'SIGN IN & CLAIM' : 'SIGN IN') : 'CREATE ACCOUNT';
   btn.textContent = isNew ? 'Need an account? Create one' : 'Already have an account? Sign in';
   document.getElementById('join-name-group').classList.toggle(
     'visible', !isNew && !joinGhostId
@@ -263,15 +267,20 @@ async function submitJoin() {
   }
 
   if (!joinCode) {
-    // Plain sign-in, no invite: nothing to redeem.
-    await loadAccountProfile();
-    if (typeof refreshAdminUI === 'function') await refreshAdminUI();
-    if (typeof fetchScores === 'function') fetchScores();
+    // Plain sign-in, no invite: nothing to redeem. Close immediately -- the
+    // profile fetch, admin check and refetch took a second or two and the
+    // overlay just sat there looking stuck.
     joinBusy(false);
     closeJoin();
-    if (typeof showToast === 'function') {
-      showToast(`Signed in as ${(accountProfile && accountProfile.display_name) || 'you'}`);
-    }
+    if (typeof showToast === 'function') showToast('Signing in…');
+    loadAccountProfile().then(async () => {
+      if (typeof refreshAdminUI === 'function') await refreshAdminUI();
+      if (typeof applySubmitIdentity === 'function') applySubmitIdentity();
+      if (typeof fetchScores === 'function') fetchScores();
+      if (typeof showToast === 'function') {
+        showToast(`Signed in as ${(accountProfile && accountProfile.display_name) || 'you'}`);
+      }
+    });
     return;
   }
 
