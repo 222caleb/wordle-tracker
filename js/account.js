@@ -14,7 +14,11 @@ let joinCode       = null;         // invite code currently being redeemed
 let joinGhostId    = null;         // ghost chosen in step 1, or null for "I'm new"
 let joinGhostName  = null;
 
-const PENDING_KEY = 'wordlePendingClaim';
+const PENDING_KEY  = 'wordlePendingClaim';
+// Supabase's own default. The server is authoritative: if the project
+// raises the minimum or adds character requirements, its error is shown
+// verbatim rather than being second-guessed here.
+const MIN_PASSWORD = 6;
 
 // --- helpers ---------------------------------------------------------------
 
@@ -44,17 +48,42 @@ function joinBusy(on) {
 }
 
 // Supabase surfaces errors as prose; map the ones users will actually hit.
+// Supabase states password rules precisely; our job is not to paraphrase
+// them. An earlier version matched the bare substring 'at least', which also
+// appears in "Password should contain at least one character of each: ...",
+// and rewrote that as "must be at least 6 characters". A password that was
+// long but missing a digit got a message about length, sending the user to
+// fix the one thing that was already fine.
 function friendlyAuthError(error) {
-  const m = (error && error.message || '').toLowerCase();
-  if (m.includes('already registered')) return 'That email already has an account — try signing in instead.';
-  if (m.includes('invalid login'))      return 'Wrong email or password.';
-  if (m.includes('at least'))           return 'Password must be at least 6 characters.';
-  if (m.includes('not claimable'))      return 'Someone already claimed that player.';
-  if (m.includes('invalid invite'))     return 'That invite code is not valid.';
-  if (m.includes('expired'))            return 'That invite link has expired.';
-  if (m.includes('used up'))            return 'That invite link has already been used.';
-  if (m.includes('email'))              return 'That email address was rejected.';
-  return (error && error.message) || 'Something went wrong.';
+  const raw = (error && error.message) || '';
+  const m   = raw.toLowerCase();
+  const code = (error && (error.code || error.error_code)) || '';
+
+  // Password rules: pass the server's own wording through. It names the
+  // actual requirement; anything we invent here can only be less accurate.
+  if (code === 'weak_password' || m.includes('password should contain')) {
+    return raw.replace(/^password/i, 'Password') +
+           (/[.!]$/.test(raw) ? '' : '.');
+  }
+  if (m.includes('password') && m.includes('should be at least')) {
+    const n = raw.match(/at least (\d+)/);
+    return `Password must be at least ${n ? n[1] : MIN_PASSWORD} characters.`;
+  }
+
+  if (m.includes('already registered') || code === 'user_already_exists')
+    return 'That email already has an account — try signing in instead.';
+  if (m.includes('invalid login') || code === 'invalid_credentials')
+    return 'Wrong email or password.';
+  if (m.includes('email not confirmed'))
+    return 'That account still needs confirming — check your email.';
+  if (m.includes('not claimable'))  return 'Someone already claimed that player.';
+  if (m.includes('invalid invite')) return 'That invite code is not valid.';
+  if (m.includes('expired'))        return 'That invite link has expired.';
+  if (m.includes('used up'))        return 'That invite link has already been used.';
+  if (m.includes('invalid email') || m.includes('unable to validate email'))
+    return 'That email address was not accepted.';
+
+  return raw || 'Something went wrong.';
 }
 
 // --- who am I --------------------------------------------------------------
@@ -235,8 +264,8 @@ async function submitJoin() {
     ? 'signin' : 'signup';
 
   if (!email || !pass) { joinErr('Email and password are both required.'); return; }
-  if (mode === 'signup' && pass.length < 6) {
-    joinErr('Password must be at least 6 characters.'); return;
+  if (mode === 'signup' && pass.length < MIN_PASSWORD) {
+    joinErr(`Password must be at least ${MIN_PASSWORD} characters.`); return;
   }
 
   joinErr('');
