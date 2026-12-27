@@ -213,7 +213,16 @@ function renderLeaderboard(shouldAnimate = false) {
   // Only the live month has a "today" anyone can still owe. Finished months
   // are settled history and are never reordered.
   const isLiveMonth = currentMonthKey === todayKey();
-  const pending = isLiveMonth ? playersPendingToday(data) : new Set();
+
+  // rankWithPendingLast already treats "everyone owes" as a no-op, because
+  // ordering by who is behind is meaningless when nobody has played. The tags
+  // and the crown have to agree with it: first thing each morning, before
+  // anyone has posted, the board would otherwise show no leader and five amber
+  // OWES TODAY pills. The tag means "you are behind the others", so when
+  // nobody is ahead there is nothing to say.
+  let pending = isLiveMonth ? playersPendingToday(data) : new Set();
+  if (pending.size === PLAYERS.length) pending = new Set();
+
   const ranked = isLiveMonth ? rankWithPendingLast(stats, data) : stats;
 
   const maxCount = Math.max(...ranked.map(s => s.count), 1);
