@@ -61,7 +61,13 @@ function friendlyAuthError(error) {
 
 async function loadAccountProfile() {
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) { accountProfile = null; return null; }
+  if (!session) {
+    // Must still render: this is what shows the SIGN IN button. Returning
+    // early here left signed-out visitors with no way into an account.
+    accountProfile = null;
+    renderAccountChip();
+    return null;
+  }
   const { data, error } = await supabase
     .from('profiles')
     .select('id, handle, display_name, avatar_config')
